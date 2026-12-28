@@ -68,6 +68,24 @@ paths:
           description: Permission denied
         '503':
           description: Infrastructure unavailable
+  /v1/queue/{ticket}:
+    get:
+      summary: Place in the key's queue of the caller's request sent with this X-Queue-Ticket header
+      security:
+      - gatewayKey: []
+      parameters:
+      - name: ticket
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{"position": n, "estimated_seconds": s}; 1 is next, 0 when no such request waits here. The estimate is left out until a request of the key has finished.'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
   /v1/client-config:
     get:
       summary: Company settings for Ant Code (gateway key or SSO token; not captured)

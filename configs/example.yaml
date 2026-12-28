@@ -15,6 +15,12 @@ max_inflight: 200
 # Use the capacity measured for your deployment. Unlisted providers share the global limit.
 # provider_max_inflight:
 #   gpu-local: 4
+# Optional: let model requests over their key's "at once" limit wait for a slot instead of getting 429 at once.
+# Keep wait well below your clients' own timeout. limit is per key and gateway process; each waiting request
+# holds a max_inflight slot. The requests-per-minute limit still answers 429 at once, and so do connector tools.
+# key_queue:
+#   wait: 25s
+#   limit: 20
 request_timeout: 10m
 upstream_header_timeout: 60s
 # Maximum wait for each upstream body read, including the first SSE chunk.

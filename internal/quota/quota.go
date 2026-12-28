@@ -3,12 +3,16 @@ package quota
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
 var ErrLimit = errors.New("rate or concurrency limit exceeded")
+
+// ErrConcurrency is the ErrLimit that ends when one of the key's running requests does.
+var ErrConcurrency = fmt.Errorf("%w: too many requests at once", ErrLimit)
 
 type Limiter struct{ Client *redis.Client }
 
@@ -26,7 +30,8 @@ local now=tonumber(clock[1])*1000+math.floor(tonumber(clock[2])/1000)
 redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now)
 local used=tonumber(redis.call('GET',KEYS[1]) or '0')
 if redis.call('ZSCORE',KEYS[2],ARGV[1]) then return 1 end
-if used>=tonumber(ARGV[2]) or redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[3]) then return 0 end
+if used>=tonumber(ARGV[2]) then return 0 end
+if redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[3]) then return -1 end
 local n=redis.call('INCR',KEYS[1])
 if n==1 then redis.call('PEXPIRE',KEYS[1],60000) end
 redis.call('ZADD',KEYS[2],now+tonumber(ARGV[4]),ARGV[1])
@@ -55,6 +60,9 @@ func (l *Limiter) Acquire(ctx context.Context, key, id string, rpm, concurrency 
 	v, e := acquire.Run(ctx, l.Client, keys, id, rpm, concurrency, ttl.Milliseconds()).Int()
 	if e != nil {
 		return nil, e
+	}
+	if v == -1 {
+		return nil, ErrConcurrency
 	}
 	if v != 1 {
 		return nil, ErrLimit

@@ -74,6 +74,7 @@ type Gateway struct {
 	Config       config.Config
 	Store        *store.Store
 	Quota        *quota.Limiter
+	keyQueue     *quota.Queue
 	// Sessions resolves worker session tokens; nil without the worker link.
 	Sessions SessionKeys
 	// PoolController is the infrastructure controller whose managed pools may say which replica answered; nil
@@ -99,6 +100,8 @@ func New(c config.Config, s *store.Store, q *quota.Limiter, reg *prometheus.Regi
 	}
 	t := providerTransport(c, limit)
 	g := &Gateway{Config: c, Store: s, Quota: q, Client: &http.Client{Transport: otelhttp.NewTransport(metadataGuard{t}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	g.keyQueue = quota.NewQueue(q, c.KeyQueue.Wait, c.KeyQueue.Limit)
+	reg.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "gateway_key_queue_requests", Help: "Inference requests waiting for a slot of their key."}, func() float64 { return float64(g.keyQueue.Waiting()) }))
 	g.completions = newCompletionCache(reg)
 	g.breaker = newBreaker(reg)
 	g.retries = newRetryBudget(c.RetryBudgetPerMinute, reg)
@@ -493,9 +496,15 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quotaTimer := measureStage("quota")
-	release, e := g.Quota.Acquire(ctx, k.ID, rid, k.RPM, k.Concurrency, g.Config.RequestTimeout+30*time.Second)
+	release, e := g.keyQueue.Acquire(ctx, quota.Ask{Key: k.ID, ID: rid, RPM: k.RPM, Concurrency: k.Concurrency, TTL: g.Config.RequestTimeout + 30*time.Second, Ticket: r.Header.Get(queueTicketHeader)})
 	quotaTimer.ObserveDuration()
 	if e != nil {
+		if r.Context().Err() != nil {
+			// Nobody is left to answer, and the quota service did not fail: only the record says what happened.
+			record.Status, record.Error = 499, "client_closed_request"
+			ensureRecorded()
+			return
+		}
 		if errors.Is(e, quota.ErrLimit) {
 			w.Header().Set("Retry-After", "60")
 			fail(429, "rate_limit", "Rate or concurrency limit exceeded")

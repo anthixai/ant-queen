@@ -179,6 +179,7 @@ curl http://localhost:8080/v1/chat/completions \
 |---|---|
 | `POST /v1/chat/completions` | Chat Completions (ข้อความ, tools, `response_format`, SSE) |
 | `POST /v1/responses` | Responses API สำหรับ Codex แปลงเป็น chat completions ภายใน จึงใช้ key, นโยบาย, โควตา และการบันทึกชุดเดียวกัน |
+| `GET /v1/queue/{ticket}` | ลำดับในคิวของ key (`{"position":3,"estimated_seconds":9}`, `1` คือคนถัดไป, `0` คือไม่ได้รออยู่ เวลาเป็นค่าประมาณและไม่ส่งเมื่อยังไม่มีข้อมูล) ของคำขอที่ส่ง header `X-Queue-Ticket` ค่าเดียวกัน ใช้เมื่อเปิด `key_queue` |
 | `GET /v1/models` | รายชื่อ alias ที่ผู้เรียกใช้ได้ พร้อม `context_window`, `max_output_tokens` และคุณสมบัติที่ alias ระบุ |
 | `GET /v1/client-config` | ค่าที่แอปควรรู้ตอนล็อกอิน: model เริ่มต้น, ข้อความแจ้งเรื่องการบันทึก, จำนวนวันเก็บ และ Drones policy ของคนนั้น |
 | `POST /v1/mcp`, `GET /v1/connectors` | เรียก tool ผ่าน connector ที่ Queen คุมสิทธิ์ (ดู [Connectors](#connectors-และเครื่องมืออีเมล)) |
@@ -431,6 +432,7 @@ ant-drones  ⇄  ant-queen  ⇄  ant-worker ── Codex app-server หนึ่
 | `listen`, `public_url`, `web_url` | `127.0.0.1:8080` | `public_url` คือที่อยู่ที่ผู้ใช้เปิด Admin ต้องตรงกับ redirect URI ของ SSO |
 | `max_request_bytes` | `2097152` | เพดานขนาดคำขอ (เกินได้ 413) |
 | `request_timeout`, `upstream_header_timeout`, `max_retries` | `10m`, `60s`, `1` | เวลาและการลองใหม่กับ upstream |
+| `key_queue.wait`, `key_queue.limit` | `0` (ปิด), `20` | ให้คำขอโมเดลที่เกินจำนวน "at once" ของ key รอช่องว่างแทนการได้ 429 ทันที ตั้ง `wait` ให้สั้นกว่า timeout ของ client พอสมควร เช่น `25s` เมื่อ client รอ 40 วินาที |
 | `sign_in_per_minute` | `120` | จำนวนคำขอต่อนาทีต่อที่อยู่ client ไปยัง endpoint ก่อน sign-in |
 | `trust_forwarded` | `false` | ตั้ง `true` เมื่ออยู่หลัง reverse proxy เพื่อใช้ที่อยู่จาก `X-Forwarded-For` เก็บ `false` เมื่อ client ต่อตรง ไม่งั้นใครก็แอบอ้างที่อยู่ได้ |
 | `auth.*` | `mode: disabled \| oidc` | ดู [SSO](#ผู้ใช้-สิทธิ์-และ-sso) |
