@@ -53,6 +53,17 @@ type Config struct {
 	// SignInPerMinute is how many requests one client address may make in a minute to each endpoint that works
 	// before anyone is authenticated (sign-in, tokens, worker enrolment). Default 120.
 	SignInPerMinute int `yaml:"sign_in_per_minute" json:"sign_in_per_minute"`
+	KeyQueue KeyQueue `yaml:"key_queue" json:"key_queue"`
+}
+
+// KeyQueue holds model requests over their key's concurrency limit until a slot is free, instead of answering 429.
+type KeyQueue struct {
+	// Wait is the longest one request waits. Zero, the default, turns the queue off. Keep it well below the
+	// clients' own timeout: the answer still has to be generated after the wait.
+	Wait time.Duration `yaml:"wait" json:"wait"`
+	// Limit is how many requests of one key may wait in each gateway process. Each one holds a max_inflight
+	// slot. Default 20.
+	Limit int `yaml:"limit" json:"limit"`
 }
 
 // Link settings for the relay between ant-drones and ant-worker.
@@ -255,6 +266,9 @@ func Load(path string) (Config, error) {
 	if c.SignInPerMinute == 0 {
 		c.SignInPerMinute = 120
 	}
+	if c.KeyQueue.Limit == 0 {
+		c.KeyQueue.Limit = 20
+	}
 	if c.Auth.GroupsClaim == "" {
 		c.Auth.GroupsClaim = "groups"
 	}
@@ -381,6 +395,9 @@ func (c Config) Validate() error {
 	}
 	if c.MaxRequestBytes < 1 || c.RequestTimeout < time.Second || c.HeaderTimeout < time.Second || c.MaxRetries < 0 || c.MaxRetries > 2 {
 		return errors.New("invalid request limits")
+	}
+	if c.KeyQueue.Wait < 0 || c.KeyQueue.Wait >= c.RequestTimeout || c.KeyQueue.Limit < 0 || c.KeyQueue.Limit > 1000 {
+		return errors.New("key_queue: wait must be shorter than request_timeout and limit 1 to 1000")
 	}
 	if c.Capture.RetentionDays < 1 || c.Capture.ArchiveAfter < 0 {
 		return errors.New("invalid capture retention")

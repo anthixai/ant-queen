@@ -140,6 +140,7 @@ func Router(c config.Config, s *store.Store, q *quota.Limiter, auth *identity.Au
 		}
 	}
 	r.Get("/v1/models", g.Models)
+	r.Get("/v1/queue/{ticket}", g.QueuePosition)
 	r.Get("/v1/client-config", g.ClientConfig)
 	r.HandleFunc("/v1/mcp", g.MCP)
 	r.Get("/v1/connectors", g.Connections)

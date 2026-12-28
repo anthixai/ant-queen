@@ -94,3 +94,26 @@ func TestDisabledAuthStaysOnLoopback(t *testing.T) {
 		t.Errorf("oidc on every interface: %v", e)
 	}
 }
+
+func TestKeyQueueIsOffByDefaultAndBounded(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://gateway@localhost/gateway")
+	t.Setenv("REDIS_URL", "redis://localhost:6379")
+	t.Setenv("GATEWAY_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	c, e := Load("../../configs/example.yaml")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if c.KeyQueue != (KeyQueue{Wait: 0, Limit: 20}) {
+		t.Fatalf("default key queue %+v", c.KeyQueue)
+	}
+	c.KeyQueue.Wait = 25 * time.Second
+	if e := c.Validate(); e != nil {
+		t.Fatal(e)
+	}
+	for _, refused := range []KeyQueue{{Wait: -1, Limit: 20}, {Wait: c.RequestTimeout, Limit: 20}, {Wait: time.Second, Limit: -1}, {Wait: time.Second, Limit: 1001}} {
+		c.KeyQueue = refused
+		if c.Validate() == nil {
+			t.Errorf("%+v accepted", refused)
+		}
+	}
+}
